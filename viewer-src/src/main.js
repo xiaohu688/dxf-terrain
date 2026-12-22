@@ -862,6 +862,179 @@ function autoBalanceGrading() {
   return applyGrading(best, cR, fR);
 }
 
+// ---------- First-Person Person Walk Mode (小人第一视角漫游) ----------
+const person = {
+  active: false,       // currently in first-person camera
+  placed: false,       // person stands on terrain (stays visible when toggled to overview via M)
+  x: 0, y: 0, z: 0,    // local DXF x, y, foot z (unexaggerated)
+  vy: 0,               // vertical jump velocity
+  yaw: 0, pitch: 0,    // look angles (rad)
+  speed: 8,            // base walk speed m/s (wheel adjusts 2..60)
+  savedCam: null,      // { pos, target } to restore on exit
+  lookDrag: null,
+  keys: new Set(),
+  avatar: null,        // 3D orange pegman shown in overview when M toggled
+};
+
+function makePersonAvatar() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffb300 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 1.15, 12), mat);
+  body.position.y = 0.65;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10), mat);
+  head.position.y = 1.52;
+  g.add(body, head);
+  g.visible = false;
+  scene.add(g);
+  return g;
+}
+person.avatar = makePersonAvatar();
+
+function groundZAtLocal(lx, ly) {
+  // Prefer graded surface if active and inside grading box
+  if (gradingMesh && gradingMesh.visible && gradeData) {
+    const { x0, y0, cell, cols, rows, valid } = gradeData;
+    const fc = (lx - x0) / cell, fr = (ly - y0) / cell;
+    if (fc >= 0 && fr >= 0 && fc < cols - 1 && fr < rows - 1) {
+      const c0 = Math.floor(fc), r0 = Math.floor(fr);
+      const i = r0 * cols + c0;
+      if (valid[i] && valid[i + 1] && valid[i + cols] && valid[i + cols + 1]) {
+        const py = gradingMesh.geometry.attributes.position.array;
+        const dx = fc - c0, dy = fr - r0;
+        const z00 = py[3 * i + 1], z10 = py[3 * (i + 1) + 1], z01 = py[3 * (i + cols) + 1], z11 = py[3 * (i + cols + 1) + 1];
+        return (1 - dx) * (1 - dy) * z00 + dx * (1 - dy) * z10 + (1 - dx) * dy * z01 + dx * dy * z11;
+      }
+    }
+  }
+  return heightAtLocal(lx, ly);
+}
+
+function updatePersonHud() {
+  if (!person.active) return;
+  pill.innerHTML =
+    `<span>第一视角 · 高程 <b>${person.z.toFixed(1)} m</b> · W/A/S/D 移动 · 拖动看四周 · Shift 跑 · 空格跳 · M 切全局</span>` +
+    `<button id="exitPersonBtn" class="pill-btn" style="padding:2px 8px">退出</button>`;
+  pill.classList.remove('muted', 'hide');
+  pill.classList.add('interactive');
+  const btn = document.getElementById('exitPersonBtn');
+  if (btn) btn.addEventListener('click', exitPersonMode);
+}
+
+function enterPersonAt(lx, ly, gz) {
+  const z = gz != null ? gz : (groundZAtLocal(lx, ly) ?? zmin);
+  if (!person.placed) {
+    person.savedCam = { pos: camera.position.clone(), target: controls.target.clone() };
+  }
+  person.x = lx; person.y = ly; person.z = z; person.vy = 0;
+  person.yaw = controls.getAzimuthalAngle();
+  person.pitch = 0;
+  person.placed = true;
+  person.active = true;
+  person.avatar.visible = false;
+  controls.enabled = false;
+  camAnim = null;
+  camera.near = 0.25; camera.updateProjectionMatrix();
+  state.mode = 'person';
+  $('tbPerson').classList.add('on');
+  $('tbMeasure').classList.remove('on');
+  renderer.domElement.style.cursor = 'grab';
+  document.body.classList.add('folded');
+  syncPersonCamera();
+  updatePersonHud();
+}
+
+function syncPersonCamera() {
+  const eyeY = person.z * state.exaggeration + 1.75;
+  camera.position.set(person.x, eyeY, -person.y);
+  const e = new THREE.Euler(person.pitch, person.yaw, 0, 'YXZ');
+  camera.quaternion.setFromEuler(e);
+}
+
+function togglePersonOverview() {
+  if (!person.placed) return;
+  if (person.active) {
+    // Switch to overview while leaving orange avatar on the ground
+    person.active = false;
+    controls.enabled = true;
+    state.mode = 'pick';
+    camera.near = size / 2000; camera.updateProjectionMatrix();
+    person.avatar.position.set(person.x, person.z * state.exaggeration, -person.y);
+    person.avatar.visible = true;
+    const p = person.avatar.position;
+    startCamAnim(p.clone().add(new THREE.Vector3(size * 0.14, size * 0.18, size * 0.2)), p, 500);
+    pill.classList.remove('interactive');
+    showPill('已切回全局视图（橙色小人留在原地，按 M 回到第一视角，Esc 退出）', true);
+  } else {
+    person.active = true;
+    person.avatar.visible = false;
+    controls.enabled = false;
+    camAnim = null;
+    camera.near = 0.25; camera.updateProjectionMatrix();
+    state.mode = 'person';
+    renderer.domElement.style.cursor = 'grab';
+    syncPersonCamera();
+    updatePersonHud();
+  }
+}
+
+function exitPersonMode() {
+  if (!person.placed && state.mode !== 'personPlace') return;
+  person.active = false;
+  person.placed = false;
+  person.lookDrag = null;
+  person.keys.clear();
+  person.avatar.visible = false;
+  controls.enabled = true;
+  camera.near = size / 2000; camera.updateProjectionMatrix();
+  $('tbPerson').classList.remove('on');
+  pill.classList.remove('interactive');
+  document.body.classList.remove('folded');
+  if (person.savedCam) {
+    startCamAnim(person.savedCam.pos, person.savedCam.target, 550);
+    person.savedCam = null;
+  }
+  setMode('pick');
+}
+
+function stepPerson(dt) {
+  if (!person.active) return;
+  const k = person.keys;
+  let f = 0, s = 0;
+  if (k.has('KeyW') || k.has('ArrowUp')) f += 1;
+  if (k.has('KeyS') || k.has('ArrowDown')) f -= 1;
+  if (k.has('KeyD') || k.has('ArrowRight')) s += 1;
+  if (k.has('KeyA') || k.has('ArrowLeft')) s -= 1;
+
+  if (f || s) {
+    const len = Math.hypot(f, s);
+    f /= len; s /= len;
+    const spd = person.speed * (k.has('ShiftLeft') || k.has('ShiftRight') ? 2.8 : 1.0);
+    // Forward in three.js XZ for yaw: (-sin(yaw), -cos(yaw)); since local y = -three.z, forward in local (x,y) is (-sin(yaw), cos(yaw))
+    const sinY = Math.sin(person.yaw), cosY = Math.cos(person.yaw);
+    const nx = person.x + (-sinY * f + cosY * s) * spd * dt;
+    const ny = person.y + (cosY * f + sinY * s) * spd * dt;
+    const gz = groundZAtLocal(nx, ny);
+    if (gz != null) {
+      person.x = nx; person.y = ny;
+      if (person.vy === 0 && person.z <= gz + 0.05) person.z = gz;
+    }
+  }
+  // Gravity & jump
+  const gz = groundZAtLocal(person.x, person.y) ?? person.z;
+  if (person.vy !== 0 || person.z > gz + 0.01) {
+    person.vy -= 15.0 * dt;
+    person.z += person.vy * dt;
+    if (person.z <= gz) { person.z = gz; person.vy = 0; }
+  } else {
+    person.z = gz;
+  }
+  syncPersonCamera();
+  if (f || s || person.vy !== 0) {
+    const el = pill.querySelector('b');
+    if (el) el.textContent = person.z.toFixed(1) + ' m';
+  }
+}
+
 // ---------- Measure & Elevation Profile ----------
 let measurePts = [];
 const measurePins = [];
@@ -980,7 +1153,9 @@ function setMode(m) {
   state.mode = m;
   $('tbMeasure').classList.toggle('on', m === 'measure');
   $('tbGrade').classList.toggle('on', m === 'gradeDraw' || (m === 'pick' && !!gradeData));
-  renderer.domElement.style.cursor = m === 'pick' ? 'default' : 'crosshair';
+  $('tbPerson').classList.toggle('on', m === 'personPlace' || person.placed);
+  renderer.domElement.style.cursor = m === 'pick' ? 'default' : (m === 'person' ? 'grab' : 'crosshair');
+  pill.classList.remove('interactive');
   if (m === 'measure') {
     marker.visible = false; pickedLocal = null;
     showPill('测距/剖面：请在地形上依次点击起点与终点（Esc 退出）', true);
@@ -988,16 +1163,87 @@ function setMode(m) {
     marker.visible = false; pickedLocal = null;
     clearMeasure();
     showPill('场平土方：在地形上点击绘制场地边界，双击或点起点闭合（Esc 取消）', true);
-  } else {
+  } else if (m === 'personPlace') {
+    marker.visible = false; pickedLocal = null;
+    clearMeasure();
+    showPill('小人漫游：点击地形任意位置站进去，以第一视角看地形（Esc 取消）', true);
+  } else if (!person.active) {
     hidePill();
   }
 }
-$('tbMeasure').addEventListener('click', () => { clearMeasure(); setMode(state.mode === 'measure' ? 'pick' : 'measure'); });
+$('tbMeasure').addEventListener('click', () => { if (person.placed) exitPersonMode(); clearMeasure(); setMode(state.mode === 'measure' ? 'pick' : 'measure'); });
 $('tbGrade').addEventListener('click', () => {
+  if (person.placed) exitPersonMode();
   if (state.mode === 'gradeDraw') { clearGradeDraft(); setMode('pick'); return; }
   if (gradeData && $('gradeBox').style.display !== 'none') { clearGrading(); setMode('pick'); return; }
   clearGrading(); setMode('gradeDraw');
 });
+// Orange Person button: supports BOTH click-to-place AND drag-and-drop onto terrain
+let pegDragging = false, pegDown = null;
+const pegGhost = $('pegGhost');
+$('tbPerson').addEventListener('pointerdown', (e) => {
+  if (person.placed) return;
+  pegDown = [e.clientX, e.clientY];
+  pegDragging = false;
+});
+window.addEventListener('pointermove', (e) => {
+  if (pegDown && !pegDragging && Math.hypot(e.clientX - pegDown[0], e.clientY - pegDown[1]) > 6) {
+    pegDragging = true;
+    pegGhost.style.display = 'block';
+  }
+  if (pegDragging) {
+    pegGhost.style.left = e.clientX + 'px';
+    pegGhost.style.top = e.clientY + 'px';
+  }
+  if (person.active && person.lookDrag) {
+    const dx = e.clientX - person.lookDrag[0], dy = e.clientY - person.lookDrag[1];
+    person.lookDrag = [e.clientX, e.clientY];
+    person.yaw -= dx * 0.004;
+    person.pitch = THREE.MathUtils.clamp(person.pitch - dy * 0.004, -1.35, 1.35);
+    syncPersonCamera();
+  }
+});
+window.addEventListener('pointerup', (e) => {
+  if (person.lookDrag) { person.lookDrag = null; if (person.active) renderer.domElement.style.cursor = 'grab'; }
+  if (pegDragging) {
+    pegDragging = false; pegDown = null; pegGhost.style.display = 'none';
+    const r = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const targets = gradingMesh && gradingMesh.visible ? [gradingMesh, terrain] : [terrain];
+    const hit = raycaster.intersectObjects(targets, false)[0];
+    if (hit) enterPersonAt(hit.point.x, -hit.point.z, hit.point.y / state.exaggeration);
+    return;
+  }
+  pegDown = null;
+});
+$('tbPerson').addEventListener('click', () => {
+  if (person.placed) { exitPersonMode(); return; }
+  setMode(state.mode === 'personPlace' ? 'pick' : 'personPlace');
+});
+window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (person.active) {
+    person.keys.add(e.code);
+    if (e.code === 'Space') {
+      e.preventDefault();
+      const gz = groundZAtLocal(person.x, person.y) ?? person.z;
+      if (person.z <= gz + 0.1) person.vy = 5.8;
+    }
+  }
+  if (e.code === 'KeyM' && person.placed) togglePersonOverview();
+  if (e.key === 'Escape') {
+    if (person.placed || state.mode === 'personPlace') exitPersonMode();
+    else if (state.mode === 'measure') { clearMeasure(); setMode('pick'); }
+    else if (state.mode === 'gradeDraw') { clearGradeDraft(); setMode('pick'); }
+  }
+});
+window.addEventListener('keyup', (e) => { person.keys.delete(e.code); });
+renderer.domElement.addEventListener('wheel', (e) => {
+  if (person.active) {
+    person.speed = THREE.MathUtils.clamp(person.speed * (e.deltaY > 0 ? 0.85 : 1.18), 2, 60);
+  }
+}, { passive: true });
 $('clearMeasure').addEventListener('click', () => { clearMeasure(); setMode('pick'); });
 $('closeGrade').addEventListener('click', () => { clearGrading(); setMode('pick'); });
 $('gRedraw').addEventListener('click', () => { clearGrading(); setMode('gradeDraw'); });
@@ -1019,12 +1265,6 @@ $('swGradeApply').addEventListener('click', (e) => {
   gradingMesh.visible = on;
   terrainMat.uniforms.uClipOn.value = on ? 1.0 : 0.0;
   e.currentTarget.classList.toggle('on', on);
-});
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    if (state.mode === 'measure') { clearMeasure(); setMode('pick'); }
-    else if (state.mode === 'gradeDraw') { clearGradeDraft(); setMode('pick'); }
-  }
 });
 $('tbOpacity').addEventListener('click', () => {
   const nv = state.opacity < 0.99 ? 1.0 : 0.55;
@@ -1048,8 +1288,12 @@ marker.renderOrder = 10;
 marker.visible = false; scene.add(marker);
 let pickedLocal = null;
 let downAt = null;
-renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (person.active) { person.lookDrag = [e.clientX, e.clientY]; renderer.domElement.style.cursor = 'grabbing'; return; }
+  downAt = [e.clientX, e.clientY];
+});
 renderer.domElement.addEventListener('dblclick', (e) => {
+  if (person.active) return;
   if (state.mode === 'gradeDraw') {
     if (gradeDraft.length >= 3) {
       const poly = gradeDraft.slice();
@@ -1092,6 +1336,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 });
 window.addEventListener('pointerup', () => { downAt = null; });
 renderer.domElement.addEventListener('pointerup', (e) => {
+  if (person.active) return;
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
   const r = renderer.domElement.getBoundingClientRect();
   const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -1110,6 +1355,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     if (measurePts.length >= 2) clearMeasure();
     measurePts.push({ x: lx, y: ly, z }); addMeasurePin(lx, ly, z);
     if (measurePts.length === 2) { runProfile(measurePts[0], measurePts[1]); hidePill(); }
+  } else if (state.mode === 'personPlace') {
+    enterPersonAt(lx, ly, z);
   } else if (state.mode === 'gradeDraw') {
     // Clicking near the first vertex closes the polygon
     if (gradeDraft.length >= 3) {
@@ -1132,17 +1379,29 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 const compassDial = $('compassDial');
+let prevNow = performance.now();
 function animate(now) {
   requestAnimationFrame(animate);
-  if (camAnim) {
-    const u = Math.min(1, (now - camAnim.t0) / camAnim.ms);
-    const k = 1 - Math.pow(1 - u, 3);
-    camera.position.lerpVectors(camAnim.p0, camAnim.p1, k);
-    controls.target.lerpVectors(camAnim.g0, camAnim.g1, k);
-    if (u >= 1) camAnim = null;
+  const dt = Math.min(0.05, Math.max(0.001, (now - prevNow) / 1000));
+  prevNow = now;
+  if (person.active) {
+    stepPerson(dt);
+  } else {
+    if (camAnim) {
+      const u = Math.min(1, (now - camAnim.t0) / camAnim.ms);
+      const k = 1 - Math.pow(1 - u, 3);
+      camera.position.lerpVectors(camAnim.p0, camAnim.p1, k);
+      controls.target.lerpVectors(camAnim.g0, camAnim.g1, k);
+      if (u >= 1) camAnim = null;
+    }
+    controls.update();
   }
-  controls.update();
   sky.position.copy(camera.position);
+  if (person.avatar.visible) {
+    person.avatar.position.set(person.x, person.z * state.exaggeration, -person.y);
+    const sc = Math.max(1, camera.position.distanceTo(person.avatar.position) * 0.008);
+    person.avatar.scale.setScalar(sc);
+  }
   // Keep pick marker & measure pins crisp constant screen size (~5px) regardless of zoom or exaggeration
   if (marker.visible && pickedLocal) {
     marker.position.set(pickedLocal.x, pickedLocal.z * state.exaggeration, -pickedLocal.y);
@@ -1153,7 +1412,8 @@ function animate(now) {
     pin.position.set(p.x, p.z * state.exaggeration, -p.y);
     pin.scale.setScalar(camera.position.distanceTo(pin.position) * 0.005);
   }
-  compassDial.style.transform = `rotate(${THREE.MathUtils.radToDeg(controls.getAzimuthalAngle())}deg)`;
+  const az = person.active ? person.yaw : controls.getAzimuthalAngle();
+  compassDial.style.transform = `rotate(${THREE.MathUtils.radToDeg(az)}deg)`;
   renderer.render(scene, camera);
 }
 animate(performance.now());
@@ -1172,5 +1432,5 @@ window.terrainApp = {
     $('tbGrade').classList.add('on');
     return initGradingFromPoly(poly, opts);
   },
-  autoBalanceGrading, clearGrading,
+  autoBalanceGrading, clearGrading, enterPersonAt, exitPersonMode,
 };

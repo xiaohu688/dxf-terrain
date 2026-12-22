@@ -95,13 +95,15 @@
   #cbGrad { width: 12px; height: 150px; border-radius: 6px; border: 0.5px solid rgba(0,0,0,.12); }
   #cbTicks { display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--ink2); }
 
-  /* ---------- 底部居中胶囊状态条（操作提示自动淡出 / 点击地形显示坐标） ---------- */
+  /* ---------- 底部居中胶囊状态条 ---------- */
   #bottomPill { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); padding: 7px 16px; border-radius: 999px;
     border: 0.5px solid var(--sep); box-shadow: 0 4px 16px rgba(0,0,0,.12); font-size: 12px; color: var(--ink);
     font-family: ui-monospace, Menlo, Consolas, -apple-system, "PingFang SC", sans-serif;
-    z-index: 6; white-space: nowrap; transition: opacity .35s ease; pointer-events: none; }
+    z-index: 6; white-space: nowrap; transition: opacity .35s ease; pointer-events: none; display: flex; align-items: center; gap: 10px; }
+  #bottomPill.interactive { pointer-events: auto; }
   #bottomPill.muted { color: var(--ink2); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
   #bottomPill.hide { opacity: 0; }
+  #pegGhost { display: none; position: fixed; pointer-events: none; z-index: 40; transform: translate(-50%, -85%); filter: drop-shadow(0 4px 8px rgba(0,0,0,.35)); }
   #profileBox { display: none; position: fixed; bottom: 54px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 340px));
     border-radius: 14px; border: 0.5px solid var(--sep); box-shadow: var(--shadow); padding: 11px 14px; z-index: 7; }
   #profileHead { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 6px; gap: 10px; }
@@ -125,6 +127,7 @@
 <body>
 <div id="app"></div>
 <div id="tip"></div>
+<div id="pegGhost"><svg width="24" height="28" viewBox="0 0 18 20"><circle cx="9" cy="3.6" r="3" fill="#ffb300"/><path d="M4.2 8.6c0-1.3 1-2.3 2.3-2.3h5c1.3 0 2.3 1 2.3 2.3v4.6h-2.1v6.1H6.3v-6.1H4.2z" fill="#ffb300"/></svg></div>
 
 <!-- 展开侧栏按钮（折叠后显示） -->
 <button id="unfold" class="icon-btn glass" title="展开工作台">
@@ -204,6 +207,9 @@
   </button>
   <button id="tbOpacity" title="一键切换地形半透明">
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 5.7a8 8 0 1 1-11.2 0L12 2.7z"/></svg>
+  </button>
+  <button id="tbPerson" title="小人第一视角：点击或拖到地形上漫游">
+    <svg width="17" height="19" viewBox="0 0 18 20"><circle cx="9" cy="3.6" r="3" fill="#ffb300"/><path d="M4.2 8.6c0-1.3 1-2.3 2.3-2.3h5c1.3 0 2.3 1 2.3 2.3v4.6h-2.1v6.1H6.3v-6.1H4.2z" fill="#ffb300"/></svg>
   </button>
   <div class="tb-sep"></div>
   <button id="tbReset" title="重置视角">

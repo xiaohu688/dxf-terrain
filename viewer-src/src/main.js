@@ -869,7 +869,7 @@ const person = {
   x: 0, y: 0, z: 0,    // local DXF x, y, foot z (unexaggerated)
   vy: 0,               // vertical jump velocity
   yaw: 0, pitch: 0,    // look angles (rad)
-  speed: 8,            // base walk speed m/s (wheel adjusts 2..60)
+  speed: 3.0,          // human jogging speed ~3 m/s (Shift ~6 m/s, wheel adjusts 1..30)
   savedCam: null,      // { pos, target } to restore on exit
   lookDrag: null,
   keys: new Set(),
@@ -944,7 +944,7 @@ function enterPersonAt(lx, ly, gz) {
 }
 
 function syncPersonCamera() {
-  const eyeY = person.z * state.exaggeration + 1.75;
+  const eyeY = person.z * state.exaggeration + 1.8;
   camera.position.set(person.x, eyeY, -person.y);
   const e = new THREE.Euler(person.pitch, person.yaw, 0, 'YXZ');
   camera.quaternion.setFromEuler(e);
@@ -1008,7 +1008,7 @@ function stepPerson(dt) {
   if (f || s) {
     const len = Math.hypot(f, s);
     f /= len; s /= len;
-    const spd = person.speed * (k.has('ShiftLeft') || k.has('ShiftRight') ? 2.8 : 1.0);
+    const spd = person.speed * (k.has('ShiftLeft') || k.has('ShiftRight') ? 2.0 : 1.0);
     // Forward in three.js XZ for yaw: (-sin(yaw), -cos(yaw)); since local y = -three.z, forward in local (x,y) is (-sin(yaw), cos(yaw))
     const sinY = Math.sin(person.yaw), cosY = Math.cos(person.yaw);
     const nx = person.x + (-sinY * f + cosY * s) * spd * dt;
@@ -1241,7 +1241,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => { person.keys.delete(e.code); });
 renderer.domElement.addEventListener('wheel', (e) => {
   if (person.active) {
-    person.speed = THREE.MathUtils.clamp(person.speed * (e.deltaY > 0 ? 0.85 : 1.18), 2, 60);
+    person.speed = THREE.MathUtils.clamp(person.speed * (e.deltaY > 0 ? 0.85 : 1.18), 1, 30);
   }
 }, { passive: true });
 $('clearMeasure').addEventListener('click', () => { clearMeasure(); setMode('pick'); });

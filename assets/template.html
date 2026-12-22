@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>__TITLE__</title>
+<style>
+  :root {
+    --side-bg: rgba(246, 246, 248, 0.82); --card: rgba(255, 255, 255, 0.88); --ink: #1d1d1f; --ink2: #6e6e73; --ink3: #8e8e93;
+    --sep: rgba(60, 60, 67, 0.14); --fill: rgba(118, 118, 128, 0.12); --fill2: rgba(118, 118, 128, 0.20);
+    --accent: #0a84ff; --sel: rgba(10, 132, 255, 0.14); --shadow: 0 10px 40px rgba(0, 0, 0, 0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd9e0; color: var(--ink);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  #app { position: fixed; inset: 0; }
+  button, input { font: inherit; color: inherit; }
+  .glass { background: var(--side-bg); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); }
+
+  /* ---------- 左侧工作台侧栏 ---------- */
+  #sidebar { position: fixed; top: 12px; left: 12px; bottom: 12px; width: 292px; border-radius: 16px; box-shadow: var(--shadow);
+    border: 0.5px solid var(--sep); display: flex; flex-direction: column; overflow: hidden; z-index: 6;
+    transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  body.folded #sidebar { transform: translateX(-316px); opacity: 0; pointer-events: none; }
+  .sb-head { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px; flex: none; }
+  .app-icon { width: 32px; height: 32px; border-radius: 9px; flex: none;
+    background: linear-gradient(160deg, #3aa0ff, #1b5ec4); display: grid; place-items: center; box-shadow: 0 2px 6px rgba(10,132,255,.3); }
+  .sb-title { flex: 1; min-width: 0; }
+  .sb-title b { display: block; font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sb-title span { font-size: 11px; color: var(--ink2); }
+  .icon-btn { width: 28px; height: 28px; border: none; border-radius: 7px; background: transparent; display: grid; place-items: center; cursor: pointer; color: var(--ink2); flex: none; }
+  .icon-btn:hover { background: var(--fill); color: var(--ink); }
+  #unfold { position: fixed; top: 16px; left: 16px; z-index: 7; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.14); border: 0.5px solid var(--sep);
+    width: 40px; height: 40px; border-radius: 12px; background: var(--side-bg); color: var(--ink); }
+  #unfold:hover { background: var(--card); }
+  body.folded #unfold { display: grid; }
+
+  .modes { flex: none; padding: 0 14px 10px; }
+  .seg { display: flex; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; }
+  .seg button { flex: 1; border: none; background: transparent; padding: 5px 0; border-radius: 7px; cursor: pointer; font-size: 12px; color: var(--ink2); transition: all .15s; }
+  .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 0.5px rgba(0,0,0,.04); font-weight: 500; }
+
+  .sb-scroll { flex: 1; overflow-y: auto; padding: 0 14px 12px; }
+  .pane { display: none; }
+  .pane.on { display: block; }
+  .group { background: rgba(255,255,255,0.52); border: 0.5px solid var(--sep); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .group-h { font-size: 11px; font-weight: 600; color: var(--ink2); margin: 0 0 8px; }
+  .slider-row { margin: 8px 0 4px; }
+  .slider-row .lbl { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink2); margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+  .slider-row .lbl b { color: var(--ink); font-weight: 500; }
+  input[type=range] { width: 100%; height: 4px; accent-color: var(--accent); cursor: pointer; margin: 2px 0; }
+
+  .toggle { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 12.5px; color: var(--ink); border-top: 0.5px solid var(--sep); }
+  .toggle:first-of-type { border-top: none; padding-top: 2px; }
+  .switch { width: 34px; height: 20px; border-radius: 10px; background: var(--fill2); position: relative; cursor: pointer; border: none; flex: none; transition: background .2s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.28); transition: transform .2s; }
+  .switch.on { background: #34c759; }
+  .switch.on::after { transform: translateX(14px); }
+
+  table.facts { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  table.facts td { padding: 5px 0; border-top: 0.5px solid var(--sep); }
+  table.facts tr:first-child td { border-top: none; padding-top: 0; }
+  table.facts td:first-child { color: var(--ink2); }
+  table.facts td:last-child { text-align: right; font-weight: 500; }
+
+  .layer-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 8px; font-size: 12.5px; }
+  .layer-row:hover { background: var(--fill); }
+  .layer-row .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,.2); }
+  .layer-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .layer-row.off .nm, .layer-row.off .dot { opacity: .35; }
+  .layer-row .eye { width: 24px; height: 24px; border: none; background: transparent; border-radius: 6px; display: grid; place-items: center; color: var(--ink2); cursor: pointer; }
+  .layer-row .eye:hover { background: var(--fill2); color: var(--ink); }
+
+  .field-grid { display: none; }
+  .btn { flex: 1; border: none; background: var(--fill); border-radius: 9px; padding: 8px 10px; cursor: pointer; font-size: 12.5px; font-weight: 500; text-align: center; transition: background .15s; }
+  .btn:hover { background: var(--fill2); }
+
+  /* ---------- 右上角胶囊工具栏 + 罗盘 ---------- */
+  #toolbar { position: fixed; top: 16px; right: 72px; height: 42px; border-radius: 13px; border: 0.5px solid var(--sep); box-shadow: 0 4px 16px rgba(0,0,0,.12);
+    display: flex; align-items: center; gap: 2px; padding: 0 5px; z-index: 6; }
+  #toolbar button { width: 34px; height: 34px; border: none; background: transparent; border-radius: 9px; display: grid; place-items: center; color: var(--ink2); cursor: pointer; }
+  #toolbar button:hover { background: var(--fill); color: var(--ink); }
+  #toolbar button.on { background: var(--sel); color: var(--accent); }
+  .tb-sep { width: 0.5px; height: 20px; background: var(--sep); margin: 0 3px; }
+
+  #compass { position: fixed; top: 13px; right: 14px; width: 48px; height: 48px; border-radius: 50%; border: 0.5px solid var(--sep);
+    box-shadow: 0 4px 16px rgba(0,0,0,.12); padding: 0; display: grid; place-items: center; cursor: pointer; z-index: 6; }
+  #compass:hover { box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+  #compassDial { transform-origin: 24px 24px; }
+
+  /* ---------- 高程色带 ---------- */
+  #colorbar { position: fixed; top: 72px; right: 14px; padding: 10px 11px; border-radius: 13px; border: 0.5px solid var(--sep); box-shadow: 0 4px 16px rgba(0,0,0,.12);
+    display: none; gap: 8px; align-items: stretch; z-index: 5; }
+  #cbGrad { width: 12px; height: 150px; border-radius: 6px; border: 0.5px solid rgba(0,0,0,.12); }
+  #cbTicks { display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--ink2); }
+
+  /* ---------- 底部居中胶囊状态条（操作提示自动淡出 / 点击地形显示坐标） ---------- */
+  #bottomPill { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); padding: 7px 16px; border-radius: 999px;
+    border: 0.5px solid var(--sep); box-shadow: 0 4px 16px rgba(0,0,0,.12); font-size: 12px; color: var(--ink);
+    font-family: ui-monospace, Menlo, Consolas, -apple-system, "PingFang SC", sans-serif;
+    z-index: 6; white-space: nowrap; transition: opacity .35s ease; pointer-events: none; }
+  #bottomPill.muted { color: var(--ink2); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  #bottomPill.hide { opacity: 0; }
+  #profileBox { display: none; position: fixed; bottom: 54px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 340px));
+    border-radius: 14px; border: 0.5px solid var(--sep); box-shadow: var(--shadow); padding: 11px 14px; z-index: 7; }
+  #profileHead { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 6px; gap: 10px; }
+  #profileSvg { width: 100%; height: 132px; display: block; background: rgba(255,255,255,.7); border-radius: 8px; border: 0.5px solid var(--sep); }
+
+  /* ---------- 场平与土石方浮卡 ---------- */
+  #gradeBox { display: none; position: fixed; top: 68px; right: 14px; width: 292px; max-height: calc(100vh - 90px); overflow-y: auto;
+    border-radius: 15px; border: 0.5px solid var(--sep); box-shadow: var(--shadow); padding: 13px 14px; z-index: 7; }
+  #gradeBox h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+  .g-row { display: flex; align-items: center; gap: 6px; margin: 7px 0; font-size: 12px; color: var(--ink2); }
+  .g-row input[type=number] { width: 68px; border: 0.5px solid var(--sep); background: var(--card); border-radius: 7px; padding: 3px 6px; font-size: 12.5px; font-weight: 500; color: var(--ink); outline: none; }
+  .g-row input[type=number]:focus { border-color: var(--accent); }
+  .pill-btn { border: none; background: var(--sel); color: var(--accent); border-radius: 7px; padding: 4px 9px; font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .pill-btn:hover { background: var(--accent); color: #fff; }
+  .g-note { margin-top: 8px; font-size: 10.5px; color: var(--ink3); display: flex; justify-content: space-between; align-items: center; }
+  .sw-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+
+  #tip { display: none; position: fixed; pointer-events: none; background: rgba(29,29,31,.88); backdrop-filter: blur(8px); color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 12px; z-index: 20; box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="tip"></div>
+
+<!-- 展开侧栏按钮（折叠后显示） -->
+<button id="unfold" class="icon-btn glass" title="展开工作台">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+</button>
+
+<!-- 左侧 Apple 风格磨砂侧栏 -->
+<aside id="sidebar" class="glass">
+  <div class="sb-head">
+    <div class="app-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 18l6-10 4 6 3-4 5 8H3z"/></svg>
+    </div>
+    <div class="sb-title"><b id="title"></b><span>三维地形工作台</span></div>
+    <button id="foldBtn" class="icon-btn" title="收起侧栏">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+    </button>
+  </div>
+
+  <div class="modes">
+    <div class="seg" id="tabSeg">
+      <button class="on" data-tab="terrain">地形</button>
+      <button data-tab="layers">图层</button>
+    </div>
+  </div>
+
+  <div class="sb-scroll">
+    <!-- Tab 1: 地形 -->
+    <div class="pane on" id="pane-terrain">
+      <div class="group">
+        <div class="group-h">渲染风格</div>
+        <div class="seg" id="styleSeg">
+          <button class="on" data-mode="forest">林地</button>
+          <button data-mode="elev">高程</button>
+          <button data-mode="gray">素模</button>
+        </div>
+        <div class="slider-row">
+          <div class="lbl"><span>高差夸张</span><b id="exagVal">1.0×</b></div>
+          <input id="exag" type="range" min="0.5" max="10" step="0.1">
+        </div>
+        <div class="slider-row">
+          <div class="lbl"><span>地形透明</span><b id="opacVal">100%</b></div>
+          <input id="opacity" type="range" min="0.15" max="1" step="0.05" value="1">
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-h">显示选项</div>
+        <div class="toggle"><span>等高线</span><button id="swContours" class="switch" role="switch"></button></div>
+        <div class="toggle"><span>沙盘底座</span><button id="swSkirt" class="switch" role="switch"></button></div>
+        <div class="toggle"><span>现状与规划建筑</span><button id="swBuildings" class="switch on" role="switch"></button></div>
+        <div class="toggle"><span>三角网线框</span><button id="swWire" class="switch" role="switch"></button></div>
+      </div>
+
+      <div class="group">
+        <div class="group-h">地形概况</div>
+        <table class="facts" id="factsTable"></table>
+      </div>
+    </div>
+
+    <!-- Tab 2: 图层 -->
+    <div class="pane" id="pane-layers">
+      <div class="group">
+        <div class="group-h">规划贴地图层</div>
+        <div id="overlayList"><div style="font-size:12px;color:var(--ink3);padding:4px 0">未叠加规划图层（可用 --overlay-layers 添加）</div></div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- 右上角胶囊图标工具栏 -->
+<div id="toolbar" class="glass">
+  <button id="tbMeasure" title="两点测距与高程剖面">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7L7 21l-4-4L17 3l4 4zM14 6l2 2M11 9l2 2M8 12l2 2"/></svg>
+  </button>
+  <button id="tbGrade" title="场平与土石方估算">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l4-8h10l4 8H3z"/><path d="M7 10h10M2 18h20"/></svg>
+  </button>
+  <button id="tbOpacity" title="一键切换地形半透明">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 5.7a8 8 0 1 1-11.2 0L12 2.7z"/></svg>
+  </button>
+  <div class="tb-sep"></div>
+  <button id="tbReset" title="重置视角">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+  </button>
+  <button id="tbShot" title="保存高清截图 PNG">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+  </button>
+</div>
+
+<!-- 右上角圆形罗盘 -->
+<button id="compass" class="glass" title="点击回到正北朝上">
+  <svg width="48" height="48" viewBox="0 0 48 48">
+    <g id="compassDial">
+      <text x="24" y="11" text-anchor="middle" font-size="8.5" font-weight="700" fill="#e53935">N</text>
+      <polygon points="24,14 27,24 24,22 21,24" fill="#e53935"/>
+      <polygon points="24,36 27,24 24,26 21,24" fill="#9ca3af"/>
+    </g>
+  </svg>
+</button>
+
+<!-- 高程色带（非林地模式显示） -->
+<div id="colorbar" class="glass"><div id="cbGrad"></div><div id="cbTicks"></div></div>
+
+<!-- 场平与土石方估算浮卡 -->
+<div id="gradeBox" class="glass">
+  <h4><span>场平与土石方</span><button id="closeGrade" class="icon-btn" title="关闭并清除">✕</button></h4>
+  <div class="g-row">
+    <span>场平标高</span>
+    <input id="gElev" type="number" step="0.5">
+    <span>m</span>
+    <button id="gBalance" class="pill-btn" style="margin-left:auto" title="自动计算挖填方平衡标高">挖填平衡</button>
+  </div>
+  <input id="gElevRange" type="range" step="0.2">
+  <div class="g-row">
+    <span>挖坡 1:</span><input id="gCutSlope" type="number" value="1.0" min="0.1" max="5" step="0.1" style="width:52px">
+    <span style="margin-left:6px">填坡 1:</span><input id="gFillSlope" type="number" value="1.5" min="0.2" max="5" step="0.1" style="width:52px">
+  </div>
+  <div class="toggle" style="border-top:0.5px solid var(--sep);margin:6px 0">
+    <span>显示开挖回填效果</span>
+    <button id="swGradeApply" class="switch on" role="switch"></button>
+  </div>
+  <table class="facts" id="gradeFacts"></table>
+  <div class="g-note">
+    <span>单级放坡方案估算值</span>
+    <button id="gRedraw" class="pill-btn">重画范围</button>
+  </div>
+</div>
+
+<!-- 剖面图浮卡 -->
+<div id="profileBox" class="glass">
+  <div id="profileHead"><span id="profileInfo"></span><button id="clearMeasure" class="btn" style="flex:none;padding:3px 10px;font-size:11.5px">清除</button></div>
+  <svg id="profileSvg" viewBox="0 0 540 132"></svg>
+</div>
+
+<!-- 底部居中状态胶囊（启动提示几秒后淡出，点击地形显示坐标与高程） -->
+<div id="bottomPill" class="glass muted">左键旋转 · 右键平移 · 滚轮缩放 · 双击飞过去 · 点击查坐标</div>
+
+<script>window.TERRAIN_DATA = __TERRAIN_DATA__;</script>
+<script>__VIEWER_BUNDLE__</script>
+</body>
+</html>
